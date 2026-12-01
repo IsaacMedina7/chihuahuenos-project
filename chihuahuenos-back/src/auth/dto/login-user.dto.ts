@@ -1,19 +1,14 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEmail, IsString, MaxLength } from "class-validator";
+import { IsEmail, IsString, MaxLength, MinLength } from "class-validator";
 
 export class LoginUserDto {
-    @ApiProperty({
-        default: "user@gmail.com"
-    })
-    @IsString()
+    @ApiProperty({ default: "admin@chihuahuenos.com" })
     @IsEmail()
     userEmail: string;
 
-    @ApiProperty({
-        default: "123267t7gdyg6g"
-    })
+    @ApiProperty({ default: "Admin1234!" })
     @IsString()
-    @MaxLength(20)
+    @MinLength(8)
+    @MaxLength(30)
     userPassword: string;
-
 }

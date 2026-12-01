@@ -1,43 +1,71 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Res, BadRequestException, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Res, BadRequestException, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { LoginUserDto } from './dto/login-user.dto';
-import { ApiAuth } from './decorators/api.decorator';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { TOKEN_NAME } from './constants/jwt.constants';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { AwsService } from '../aws/aws.service';
+import { Auth } from './decorators/auth.decorator';
+import { ROLES } from './constants/roles.constants';
+import 'multer';
 
-@ApiAuth()
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) { }
+  constructor(
+    private readonly authService: AuthService,
+    private readonly awsService: AwsService,
+  ) { }
 
-  @Post("register/:id")
-  registerManager(@Query("role") role: string, @Body() CreateUserDto: CreateUserDto, @Param("id") id: string) {
-    if (role === "manager") {
-      return this.authService.registerManager(id, CreateUserDto)
-    } else if (role === "employee") {
-      return this.authService.registerEmployee(id, CreateUserDto)
-    }
-    throw new BadRequestException("Rol invalido");
+  @Post('signup')
+  signup(@Body() createUserDto: CreateUserDto) {
+    return this.authService.registerUser(createUserDto);
   }
 
   @Post('login')
-  async login(@Body() LoginUserDto: LoginUserDto, @Res({ passthrough: true }) response: Response) {
-    const token = await this.authService.loginUser(LoginUserDto)
+  async login(@Body() loginUserDto: LoginUserDto, @Res({ passthrough: true }) response: Response) {
+    const token = await this.authService.loginUser(loginUserDto);
     response.cookie(TOKEN_NAME, token, {
       httpOnly: false,
-      secure: true,
-      sameSite: 'none',
+      secure: false,
+      sameSite: 'lax',
       maxAge: 1000 * 60 * 60 * 24 * 7,
-      //expires: new Date().setDate()
     });
-    return;
+    return token;
   }
-  @Patch("/:id")
-  updateUser(@Param('id') userEmail: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.authService.updateUser(userEmail, updateUserDto)
+
+  @Auth(ROLES.ADMIN)
+  @Get('users')
+  findAll() {
+    return this.authService.findAllUsers();
+  }
+
+  @Auth(ROLES.ADMIN, ROLES.CLIENT)
+  @Get('users/:id')
+  findOne(@Param('id') id: string) {
+    return this.authService.findOneUser(id);
+  }
+
+  @Auth(ROLES.ADMIN, ROLES.CLIENT)
+  @Patch('users/:id')
+  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+    return this.authService.updateUser(id, updateUserDto);
+  }
+
+  @Auth(ROLES.ADMIN, ROLES.CLIENT)
+  @Post('users/:id/verify-id')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadIdDocument(@Param('id') id: string, @UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('Debes adjuntar una imagen o PDF de tu identificación');
+    }
+    const idDocumentUrl = await this.awsService.uploadFile(file);
+    return this.authService.updateUser(id, {
+      idDocumentUrl,
+      verificationStatus: 'PENDING',
+    });
   }
 }

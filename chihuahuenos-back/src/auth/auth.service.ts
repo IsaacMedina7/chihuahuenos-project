@@ -3,74 +3,71 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
-import * as bcrypt from "bcrypt";
+import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { LoginUserDto } from './dto/login-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { Employee } from '../employees/entities/employee.entity';
-import { Manager } from '../managers/entities/manager.entity';
 
 @Injectable()
 export class AuthService {
-
   constructor(
     @InjectRepository(User) private userRepository: Repository<User>,
-    @InjectRepository(Employee) private employeeRepository: Repository<Employee>,
-    @InjectRepository(Manager) private managerRepository: Repository<Manager>,
-    private jwtService: JwtService) { }
+    private jwtService: JwtService,
+  ) { }
 
-  async registerEmployee(id: string, CreateUserDto: CreateUserDto) {
-    const roles = CreateUserDto.userRoles
-    if (roles.includes("Admin") || roles.includes("Manager")) {
-      throw new BadRequestException("Invalid")
+  async registerUser(createUserDto: CreateUserDto) {
+    const roles = createUserDto.userRoles || ['Client'];
+    if (roles.includes('Admin')) {
+      throw new BadRequestException('No puedes registrarte como Admin');
     }
-    CreateUserDto.userPassword = bcrypt.hashSync(CreateUserDto.userPassword, 5)
-    const user = await this.userRepository.save(CreateUserDto);
-    const employee = await this.employeeRepository.preload({
-      employeeId: id,
+    const existing = await this.userRepository.findOne({
+      where: { userEmail: createUserDto.userEmail },
     });
-    if (!employee) {
-      throw new NotFoundException(`El empleado con ID ${id} no existe`);
+    if (existing) {
+      throw new BadRequestException('El correo ya está registrado');
     }
-    employee.user = user;
-    return this.employeeRepository.save(employee)
+
+    createUserDto.userPassword = bcrypt.hashSync(createUserDto.userPassword, 5);
+    createUserDto.userRoles = ['Client'];
+    const user = await this.userRepository.save(createUserDto);
+    const { userPassword, ...result } = user;
+    return result;
   }
 
-  async registerManager(id: string, CreateUserDto: CreateUserDto) {
-    const roles = CreateUserDto.userRoles
-    if (roles.includes("Admin") || roles.includes("Employee")) {
-      throw new BadRequestException("Invalid")
-    }
-    CreateUserDto.userPassword = bcrypt.hashSync(CreateUserDto.userPassword, 5)
-    const user = await this.userRepository.save(CreateUserDto);
-    const manager = await this.managerRepository.preload({
-      managerId: id,
-    });
-    if (!manager) {
-      throw new NotFoundException(`El empleado con ID ${id} no existe`);
-    }
-    manager.user = user;
-    return this.managerRepository.save(manager)
-  }
-
-  async loginUser(LoginUserDto: LoginUserDto) {
+  async loginUser(loginUserDto: LoginUserDto) {
     const user = await this.userRepository.findOne({
-      where: {
-        userEmail: LoginUserDto.userEmail
-      }
-    })
+      where: { userEmail: loginUserDto.userEmail },
+    });
     if (!user) {
-      throw new UnauthorizedException("No estás autorizado");
+      throw new UnauthorizedException('No estás autorizado');
     }
-    const match = await bcrypt.compare(LoginUserDto.userPassword, user.userPassword)
-    if (!match) throw new UnauthorizedException("No estas autorizado");
+    const match = await bcrypt.compare(loginUserDto.userPassword, user.userPassword);
+    if (!match) {
+      throw new UnauthorizedException('No estás autorizado');
+    }
+
     const payload = {
+      userId: user.userId,
       userEmail: user.userEmail,
-      userPassword: user.userPassword,
-      userRoles: user.userRoles
+      userFullName: user.userFullName,
+      userRoles: user.userRoles,
+      verificationStatus: user.verificationStatus,
+    };
+    return this.jwtService.sign(payload);
+  }
+
+  async findAllUsers() {
+    const users = await this.userRepository.find();
+    return users.map(({ userPassword, ...rest }) => rest);
+  }
+
+  async findOneUser(id: string) {
+    const user = await this.userRepository.findOne({ where: { userId: id } });
+    if (!user) {
+      throw new NotFoundException(`El usuario con ID ${id} no existe`);
     }
-    const token = this.jwtService.sign(payload);
-    return token
+    const { userPassword, ...rest } = user;
+    return rest;
   }
 
   async updateUser(id: string, updateUserDto: UpdateUserDto) {
@@ -88,7 +85,7 @@ export class AuthService {
     }
 
     await this.userRepository.save(newUserData);
-    return newUserData;
+    const { userPassword, ...rest } = newUserData;
+    return rest;
   }
-
 }

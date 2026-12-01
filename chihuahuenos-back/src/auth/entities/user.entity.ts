@@ -1,39 +1,27 @@
-import { Column, Entity, OneToOne, PrimaryGeneratedColumn } from "typeorm";
-import { Manager } from "../../managers/entities/manager.entity";
-import { Employee } from "../../employees/entities/employee.entity";
-import { ApiProperty } from "@nestjs/swagger";
+import { Column, Entity, PrimaryGeneratedColumn } from "typeorm";
 
 @Entity()
 export class User {
-    @PrimaryGeneratedColumn('uuid')
+    @PrimaryGeneratedColumn("uuid")
     userId: string;
 
-    @ApiProperty({
-                        default: "user@gmail.com"
-                    })
-    @Column("text", {
-        unique: true
-    })
+    @Column("text")
+    userFullName: string;
+
+    @Column("text", { unique: true })
     userEmail: string;
 
-    @ApiProperty({
-                    default: "47yhhdybdy2dg7374y"
-                })
     @Column("text")
     userPassword: string;
 
-    @ApiProperty({
-                    default: "Employee"
-                })
     @Column("simple-array", {
-        default: "Employee"
+        default: "Client",
     })
     userRoles: string[];
-    
-    @OneToOne(() => Manager)
-    manager: Manager;
 
-    @OneToOne(() => Employee)
-    employee: Employee;
+    @Column("text", { nullable: true })
+    idDocumentUrl: string | null;
 
+    @Column("text", { default: "SIN VERIFICAR" })
+    verificationStatus: string; // UNVERIFIED | PENDING | VERIFIED | REJECTED
 }
