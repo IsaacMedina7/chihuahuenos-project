@@ -1,58 +1,53 @@
-export interface Location {
-    locationId: number;
-    locationName: string;
-    locationAddress: string;
-    locationLatLng: number[];
-    manager?: Manager;
-    region?: any;
-    employees?: Employee[];
-}
+export type TicketStatus = "AVAILABLE" | "RESERVED" | "SOLD";
 
-export interface Employee {
-    employeeId: string;
-    employeeName: string;
-    employeeLastName: string;
-    employeePhoneNumber: string;
-    employeeEmail: string;
-    employeePhoto?: string;
-    location?: Location;
-    user?: any;
-}
-
-export interface Manager {
-
-    managerId: string;
-    managerFullName: string;
-    managerSalary: number;
-    managerEmail: string;
-    managerPhoneNumber: string;
-    location: Location
-    user: any;
-}
-
-export interface Provider {
-
-    providerId: string;
-    providerName: string;
-    providerEmail: string;
-    providerPhoneNumber: string;
-    products: Product[]
-}
-
-export interface Product {
-    productId: string;
-    productName: string;
-    price: number;
-    countSeal: number;
-    provider: Provider
-}
+export type VerificationStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED";
 
 export interface User {
     userId: string;
+    userFullName: string;
     userEmail: string;
-    userPassword: string;
     userRoles: string[];
-    manager: Manager;
-    employee: Employee;
+    idDocumentUrl: string | null;
+    verificationStatus: VerificationStatus;
+}
 
+export interface Route {
+    routeId: string;
+    originState: string;
+    destinationState: string;
+    basePrice: number;
+    estimatedHours: number;
+    isActive: boolean;
+    trips?: Trip[];
+}
+
+export interface Ticket {
+    ticketId: string;
+    seatNumber: number;
+    status: TicketStatus;
+    reservedByUserId: string | null;
+    reservedUntil: string | null;
+    passengerName: string | null;
+    trip?: Trip;
+    buyer?: User | null;
+}
+
+export interface Trip {
+    tripId: string;
+    departureDate: string;
+    departureTime: string;
+    busNumber: string;
+    totalSeats: number;
+    price: number;
+    route: Route;
+    tickets?: Ticket[];
+}
+
+export interface JwtUserPayload {
+    userId: string;
+    userEmail: string;
+    userFullName: string;
+    userRoles: string[];
+    verificationStatus: VerificationStatus;
+    exp?: number;
 }
