@@ -24,12 +24,10 @@ export function middleware(request: NextRequest) {
     const isAuthenticated = Boolean(user && !isExpired);
     const isAdmin = Boolean(user?.userRoles?.includes("Admin"));
 
-    // Si ya inició sesión y entra a login o signup, redirigir según su rol
     if (isAuthenticated && (pathname === "/login" || pathname === "/signup")) {
         return NextResponse.redirect(new URL(isAdmin ? "/admin" : "/", request.url));
     }
 
-    // Rutas exclusivas de Administrador
     if (pathname.startsWith("/admin")) {
         if (!isAuthenticated) {
             return NextResponse.redirect(new URL("/login", request.url));
@@ -39,7 +37,6 @@ export function middleware(request: NextRequest) {
         }
     }
 
-    // Rutas que requieren sesión iniciada (Historial de boletos y verificación INE)
     if (pathname.startsWith("/my-tickets")) {
         if (!isAuthenticated) {
             return NextResponse.redirect(new URL("/login", request.url));

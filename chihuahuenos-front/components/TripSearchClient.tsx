@@ -46,7 +46,6 @@ export default function TripSearchClient({ initialTrips, routes }: Props) {
 
     return (
         <div className="space-y-8">
-            {/* Banner y Buscador */}
             <section className="rounded-2xl bg-gradient-to-r from-[#091B30] via-[#0F2942] to-[#163A5F] p-6 md:p-8 text-white shadow-lg">
                 <div className="max-w-2xl mb-6">
                     <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
@@ -126,7 +125,6 @@ export default function TripSearchClient({ initialTrips, routes }: Props) {
                 </div>
             </section>
 
-            {/* Listado de Viajes */}
             <section className="space-y-4">
                 <div className="flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">

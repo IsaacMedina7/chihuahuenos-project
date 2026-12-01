@@ -97,13 +97,12 @@ export default function AdminClient({
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
 
-    // Estados del formulario de Nueva Ruta
     const [originState, setOriginState] = useState("");
     const [destinationState, setDestinationState] = useState("");
     const [estimatedHours, setEstimatedHours] = useState("6");
+    const [basePrice, setBasePrice] = useState("850");
     const [creatingRoute, setCreatingRoute] = useState(false);
 
-    // Estados del formulario de Nuevo Viaje
     const [selectedRouteId, setSelectedRouteId] = useState("");
     const [busNumber, setBusNumber] = useState("");
     const [departureDate, setDepartureDate] = useState("");
@@ -113,7 +112,6 @@ export default function AdminClient({
 
     const activeRoutes = useMemo(() => routes.filter((r) => r.isActive), [routes]);
 
-    // Métricas ejecutivas
     const stats = useMemo(() => {
         let soldSeats = 0;
         let totalCapacity = 0;
@@ -126,7 +124,9 @@ export default function AdminClient({
             totalRevenue += soldInTrip * (t.price || 0);
         });
 
-        const pendingUsers = users.filter((u) => u.verificationStatus === "PENDING").length;
+        const pendingUsers = users.filter(
+            (u) => !u.userRoles?.includes("Admin") && u.verificationStatus === "PENDING",
+        ).length;
 
         return {
             soldSeats,
@@ -136,8 +136,7 @@ export default function AdminClient({
         };
     }, [trips, users]);
 
-    // Ordenar pasajeros: primero los que están en revisión (PENDING)
-    const passengerUsers = useMemo(() => {
+    const managedUsers = useMemo(() => {
         const priority: Record<VerificationStatus, number> = {
             PENDING: 0,
             REJECTED: 1,
@@ -145,12 +144,14 @@ export default function AdminClient({
             VERIFIED: 3,
         };
         return [...users]
-            .filter((u) => !u.userRoles?.includes("Admin"))
-            .sort(
-                (a, b) =>
-                    (priority[a.verificationStatus] ?? 9) - (priority[b.verificationStatus] ?? 9),
-            );
-    }, [users]);
+            .filter((u) => u.userId !== adminUser.userId)
+            .sort((a, b) => {
+                const aIsAdmin = a.userRoles?.includes("Admin") ? 1 : 0;
+                const bIsAdmin = b.userRoles?.includes("Admin") ? 1 : 0;
+                if (aIsAdmin !== bIsAdmin) return aIsAdmin - bIsAdmin;
+                return (priority[a.verificationStatus] ?? 9) - (priority[b.verificationStatus] ?? 9);
+            });
+    }, [users, adminUser.userId]);
 
     const refreshAll = async () => {
         const token = getClientToken();
@@ -165,11 +166,10 @@ export default function AdminClient({
             if (tRes.ok) setTrips(await tRes.json());
             if (uRes.ok) setUsers(await uRes.json());
         } catch {
-            // Silencioso en recarga auxiliar
+            // Silencioso en recarga
         }
     };
 
-    // 1. Aprobar o Rechazar INE de Pasajero
     const handleVerificationDecision = async (userId: string, status: "VERIFIED" | "REJECTED") => {
         const token = getClientToken();
         if (!token) return;
@@ -225,7 +225,53 @@ export default function AdminClient({
         }
     };
 
-    // 2. Crear nueva Ruta
+    const handleToggleAdminRole = async (targetUser: User) => {
+        const token = getClientToken();
+        if (!token) return;
+
+        const currentlyAdmin = Boolean(targetUser.userRoles?.includes("Admin"));
+        const nextRoles = currentlyAdmin ? ["Client"] : ["Admin"];
+
+        setBusyId(targetUser.userId);
+        setFeedback(null);
+
+        try {
+            const res = await fetch(`${API_URL}/auth/users/${targetUser.userId}`, {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ userRoles: nextRoles }),
+            });
+
+            if (!res.ok) {
+                setFeedback({
+                    type: "error",
+                    text: "No se pudo actualizar el rol de este usuario.",
+                });
+                setBusyId(null);
+                return;
+            }
+
+            await refreshAll();
+            setFeedback({
+                type: "success",
+                text: currentlyAdmin
+                    ? `${targetUser.userFullName} volvió al rol de Pasajero.`
+                    : `${targetUser.userFullName} ahora tiene permisos de Operador Administrador.`,
+            });
+        } catch {
+            setFeedback({
+                type: "error",
+                text: "Error de conexión al actualizar el rol del usuario.",
+            });
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    // Crear nueva Ruta
     const handleCreateRoute = async (e: React.FormEvent) => {
         e.preventDefault();
         setFeedback(null);
@@ -236,6 +282,10 @@ export default function AdminClient({
         }
         if (originState === destinationState) {
             setFeedback({ type: "error", text: "El origen y el destino no pueden ser el mismo estado." });
+            return;
+        }
+        if (!basePrice || Number(basePrice) <= 0) {
+            setFeedback({ type: "error", text: "Ingresa una tarifa base válida mayor a $0 MXN." });
             return;
         }
 
@@ -254,13 +304,23 @@ export default function AdminClient({
                     originState,
                     destinationState,
                     estimatedHours: Number(estimatedHours) || 6,
+                    basePrice: Number(basePrice),
                     isActive: true,
                 }),
             });
 
             const data = await res.json();
             if (!res.ok) {
-                setFeedback({ type: "error", text: data?.message || "No se pudo registrar la ruta." });
+                const rawMsg = Array.isArray(data?.message) ? data.message.join(" ") : String(data?.message || "");
+                let friendlyError = "No se pudo registrar la ruta. Verifica que todos los campos sean válidos.";
+
+                if (rawMsg.toLowerCase().includes("already exists") || rawMsg.toLowerCase().includes("duplicate")) {
+                    friendlyError = "Esa ruta entre origen y destino ya se encuentra registrada.";
+                } else if (rawMsg.toLowerCase().includes("baseprice")) {
+                    friendlyError = "La tarifa base debe ser un número positivo mayor a 0.";
+                }
+
+                setFeedback({ type: "error", text: friendlyError });
                 setCreatingRoute(false);
                 return;
             }
@@ -268,16 +328,16 @@ export default function AdminClient({
             setOriginState("");
             setDestinationState("");
             setEstimatedHours("6");
+            setBasePrice("850");
             await refreshAll();
-            setFeedback({ type: "success", text: "Nueva ruta agregada al catálogo operativo." });
+            setFeedback({ type: "success", text: "Nueva ruta agregada correctamente al catálogo operativo." });
         } catch {
-            setFeedback({ type: "error", text: "Error de conexión al crear la ruta." });
+            setFeedback({ type: "error", text: "No se pudo conectar con el servidor. Intenta de nuevo en unos segundos." });
         } finally {
             setCreatingRoute(false);
         }
     };
 
-    // Activar / Desactivar Ruta
     const handleToggleRoute = async (route: Route) => {
         const token = getClientToken();
         if (!token) return;
@@ -307,7 +367,6 @@ export default function AdminClient({
         }
     };
 
-    // Eliminar Ruta
     const handleDeleteRoute = async (routeId: string) => {
         const token = getClientToken();
         if (!token) return;
@@ -339,7 +398,6 @@ export default function AdminClient({
         }
     };
 
-    // 3. Programar nuevo Viaje (genera 32 asientos automáticamente en backend)
     const handleCreateTrip = async (e: React.FormEvent) => {
         e.preventDefault();
         setFeedback(null);
@@ -428,7 +486,6 @@ export default function AdminClient({
 
     return (
         <div className="space-y-8">
-            {/* Encabezado Ejecutivo */}
             <div className="bg-gradient-to-r from-[#091B30] via-[#0F2942] to-[#163A5F] text-white p-6 md:p-8 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <span className="text-xs uppercase tracking-widest text-amber-400 font-bold">
@@ -448,7 +505,6 @@ export default function AdminClient({
                 </Button>
             </div>
 
-            {/* Tarjetas de KPIs */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card className="border border-slate-200 shadow-sm bg-white">
                     <CardBody className="p-5 flex flex-row items-center gap-4">
@@ -508,15 +564,14 @@ export default function AdminClient({
             {feedback && (
                 <div
                     className={`p-4 rounded-xl border text-sm ${feedback.type === "success"
-                            ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                            : "bg-amber-50 border-amber-300 text-amber-900"
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                        : "bg-amber-50 border-amber-300 text-amber-900"
                         }`}
                 >
                     {feedback.text}
                 </div>
             )}
 
-            {/* Pestañas de Administración */}
             <Tabs
                 aria-label="Módulos de Administración"
                 size="lg"
@@ -526,107 +581,142 @@ export default function AdminClient({
                     tabContent: "group-data-[selected=true]:text-white font-semibold",
                 }}
             >
-                {/* MÓDULO 1: VALIDACIÓN DE INE (AWS S3) */}
                 <Tab
                     key="verifications"
                     title={
                         <div className="flex items-center gap-2">
                             <LuUsers size={16} />
-                            <span>Verificación INE ({stats.pendingUsers})</span>
+                            <span>Verificación INE y Roles ({stats.pendingUsers})</span>
                         </div>
                     }
                 >
                     <Card className="border border-slate-200 shadow-sm bg-white mt-4">
                         <CardHeader className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                             <h2 className="font-bold text-slate-900">
-                                Control de Identificaciones Oficiales (AWS S3)
+                                Control de Identificaciones (AWS S3) y Roles de Operador
                             </h2>
                             <span className="text-xs text-slate-500">
-                                {passengerUsers.length} viajeros registrados
+                                {managedUsers.length} usuarios gestionables
                             </span>
                         </CardHeader>
                         <CardBody className="p-6">
-                            {passengerUsers.length === 0 ? (
+                            {managedUsers.length === 0 ? (
                                 <p className="text-sm text-slate-500 text-center py-8">
-                                    No hay pasajeros registrados todavía.
+                                    No hay otros usuarios registrados todavía.
                                 </p>
                             ) : (
                                 <div className="space-y-3">
-                                    {passengerUsers.map((passenger) => {
+                                    {managedUsers.map((member) => {
+                                        const isMemberAdmin = Boolean(member.userRoles?.includes("Admin"));
                                         const badge =
-                                            VERIFICATION_UI[passenger.verificationStatus] || VERIFICATION_UI.UNVERIFIED;
+                                            VERIFICATION_UI[member.verificationStatus] || VERIFICATION_UI.UNVERIFIED;
 
                                         return (
                                             <div
-                                                key={passenger.userId}
+                                                key={member.userId}
                                                 className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-4"
                                             >
                                                 <div className="space-y-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
                                                         <span className="font-bold text-slate-900">
-                                                            {passenger.userFullName}
+                                                            {member.userFullName}
                                                         </span>
-                                                        <Chip size="sm" color={badge.color} variant="flat" className="font-semibold">
-                                                            {badge.label}
-                                                        </Chip>
+                                                        {isMemberAdmin ? (
+                                                            <Chip
+                                                                size="sm"
+                                                                color="warning"
+                                                                variant="solid"
+                                                                className="font-bold text-[#091B30]"
+                                                            >
+                                                                Operador Admin
+                                                            </Chip>
+                                                        ) : (
+                                                            <Chip
+                                                                size="sm"
+                                                                color={badge.color}
+                                                                variant="flat"
+                                                                className="font-semibold"
+                                                            >
+                                                                {badge.label}
+                                                            </Chip>
+                                                        )}
                                                     </div>
-                                                    <p className="text-xs text-slate-500">{passenger.userEmail}</p>
+                                                    <p className="text-xs text-slate-500">{member.userEmail}</p>
                                                 </div>
 
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    {passenger.idDocumentUrl ? (
-                                                        <Button
-                                                            as="a"
-                                                            href={passenger.idDocumentUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            size="sm"
-                                                            variant="bordered"
-                                                            className="border-[#0F2942] text-[#0F2942] font-semibold"
-                                                            endContent={<LuExternalLink size={14} />}
-                                                        >
-                                                            Ver INE en S3
-                                                        </Button>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-400 italic px-2">
-                                                            Sin documento adjunto
-                                                        </span>
-                                                    )}
-
-                                                    {passenger.idDocumentUrl && (
+                                                    {!isMemberAdmin && (
                                                         <>
-                                                            <Button
-                                                                size="sm"
-                                                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                                                                startContent={<LuCircleCheck size={15} />}
-                                                                isDisabled={
-                                                                    busyId === passenger.userId ||
-                                                                    passenger.verificationStatus === "VERIFIED"
-                                                                }
-                                                                onPress={() =>
-                                                                    handleVerificationDecision(passenger.userId, "VERIFIED")
-                                                                }
-                                                            >
-                                                                Aprobar
-                                                            </Button>
+                                                            {member.idDocumentUrl ? (
+                                                                <Button
+                                                                    as="a"
+                                                                    href={member.idDocumentUrl}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    size="sm"
+                                                                    variant="bordered"
+                                                                    className="border-[#0F2942] text-[#0F2942] font-semibold"
+                                                                    endContent={<LuExternalLink size={14} />}
+                                                                >
+                                                                    Ver INE en S3
+                                                                </Button>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-400 italic px-2">
+                                                                    Sin documento adjunto
+                                                                </span>
+                                                            )}
 
-                                                            <Button
-                                                                size="sm"
-                                                                variant="flat"
-                                                                className="bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold"
-                                                                startContent={<LuX size={15} />}
-                                                                isDisabled={
-                                                                    busyId === passenger.userId ||
-                                                                    passenger.verificationStatus === "REJECTED"
-                                                                }
-                                                                onPress={() =>
-                                                                    handleVerificationDecision(passenger.userId, "REJECTED")
-                                                                }
-                                                            >
-                                                                Rechazar
-                                                            </Button>
+                                                            {member.idDocumentUrl && (
+                                                                <>
+                                                                    <Button
+                                                                        size="sm"
+                                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                                                                        startContent={<LuCircleCheck size={15} />}
+                                                                        isDisabled={
+                                                                            busyId === member.userId ||
+                                                                            member.verificationStatus === "VERIFIED"
+                                                                        }
+                                                                        onPress={() =>
+                                                                            handleVerificationDecision(member.userId, "VERIFIED")
+                                                                        }
+                                                                    >
+                                                                        Aprobar
+                                                                    </Button>
+
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="flat"
+                                                                        className="bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold"
+                                                                        startContent={<LuX size={15} />}
+                                                                        isDisabled={
+                                                                            busyId === member.userId ||
+                                                                            member.verificationStatus === "REJECTED"
+                                                                        }
+                                                                        onPress={() =>
+                                                                            handleVerificationDecision(member.userId, "REJECTED")
+                                                                        }
+                                                                    >
+                                                                        Rechazar
+                                                                    </Button>
+                                                                </>
+                                                            )}
                                                         </>
                                                     )}
+
+                                                    <Button
+                                                        size="sm"
+                                                        variant={isMemberAdmin ? "flat" : "bordered"}
+                                                        className={
+                                                            isMemberAdmin
+                                                                ? "bg-red-50 hover:bg-red-100 text-red-700 font-semibold"
+                                                                : "border-slate-300 text-slate-700 hover:border-[#0F2942] hover:text-[#0F2942] font-semibold"
+                                                        }
+                                                        startContent={<LuShieldCheck size={15} />}
+                                                        isDisabled={busyId === member.userId}
+                                                        onPress={() => handleToggleAdminRole(member)}
+                                                    >
+                                                        {isMemberAdmin ? "Quitar Admin" : "Hacer Admin"}
+                                                    </Button>
                                                 </div>
                                             </div>
                                         );
@@ -637,7 +727,6 @@ export default function AdminClient({
                     </Card>
                 </Tab>
 
-                {/* MÓDULO 2: GESTIÓN DE RUTAS */}
                 <Tab
                     key="routes"
                     title={
@@ -653,7 +742,7 @@ export default function AdminClient({
                                 <h2 className="font-bold text-slate-900">Registrar Nueva Ruta Estatal</h2>
                             </CardHeader>
                             <CardBody className="p-6">
-                                <form onSubmit={handleCreateRoute} className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                <form onSubmit={handleCreateRoute} className="grid grid-cols-1 md:grid-cols-5 gap-4">
                                     <div>
                                         <label className="block text-xs font-bold uppercase text-[#0F2942] mb-1.5">
                                             Estado de Origen
@@ -694,7 +783,7 @@ export default function AdminClient({
 
                                     <div>
                                         <label className="block text-xs font-bold uppercase text-[#0F2942] mb-1.5">
-                                            Duración estimada (hrs)
+                                            Duración (hrs)
                                         </label>
                                         <input
                                             type="number"
@@ -702,6 +791,21 @@ export default function AdminClient({
                                             max={48}
                                             value={estimatedHours}
                                             onChange={(e) => setEstimatedHours(e.target.value)}
+                                            className="w-full rounded-lg bg-slate-50 border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                                            required
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold uppercase text-[#0F2942] mb-1.5">
+                                            Tarifa base ($ MXN)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={50}
+                                            step={50}
+                                            value={basePrice}
+                                            onChange={(e) => setBasePrice(e.target.value)}
                                             className="w-full rounded-lg bg-slate-50 border border-slate-300 px-3 py-2 text-sm text-slate-900"
                                             required
                                         />
@@ -776,7 +880,6 @@ export default function AdminClient({
                     </div>
                 </Tab>
 
-                {/* MÓDULO 3: PROGRAMACIÓN DE VIAJES */}
                 <Tab
                     key="trips"
                     title={

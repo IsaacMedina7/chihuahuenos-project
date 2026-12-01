@@ -72,7 +72,6 @@ export default function Navbar({ initialUser }: { initialUser: JwtUserPayload | 
 
     return (
         <header className="w-full sticky top-0 z-50 shadow-sm">
-            {/* Franja superior de atención al viajero */}
             <div className="bg-[#091B30] text-slate-300 text-xs border-b border-slate-800">
                 <div className="max-w-6xl mx-auto px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
                     <span>
@@ -85,7 +84,6 @@ export default function Navbar({ initialUser }: { initialUser: JwtUserPayload | 
                 </div>
             </div>
 
-            {/* Barra principal de navegación */}
             <div className="bg-[#0F2942] text-white">
                 <div className="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-4">
                     <Link href="/" className="flex items-center gap-4 group">
@@ -113,8 +111,8 @@ export default function Navbar({ initialUser }: { initialUser: JwtUserPayload | 
                         <Link
                             href="/"
                             className={`flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg transition ${pathname === "/"
-                                    ? "bg-white text-[#0F2942] font-semibold shadow-sm"
-                                    : "text-slate-200 hover:bg-white/10"
+                                ? "bg-white text-[#0F2942] font-semibold shadow-sm"
+                                : "text-slate-200 hover:bg-white/10"
                                 }`}
                         >
                             <LuSearch size={16} />
@@ -125,8 +123,8 @@ export default function Navbar({ initialUser }: { initialUser: JwtUserPayload | 
                             <Link
                                 href="/my-tickets"
                                 className={`flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg transition ${pathname.startsWith("/my-tickets")
-                                        ? "bg-white text-[#0F2942] font-semibold shadow-sm"
-                                        : "text-slate-200 hover:bg-white/10"
+                                    ? "bg-white text-[#0F2942] font-semibold shadow-sm"
+                                    : "text-slate-200 hover:bg-white/10"
                                     }`}
                             >
                                 <LuTicket size={16} />
@@ -138,8 +136,8 @@ export default function Navbar({ initialUser }: { initialUser: JwtUserPayload | 
                             <Link
                                 href="/admin"
                                 className={`flex items-center gap-1.5 text-sm font-medium px-3.5 py-2 rounded-lg transition ${pathname.startsWith("/admin")
-                                        ? "bg-white text-[#0F2942] font-semibold shadow-sm"
-                                        : "text-slate-200 hover:bg-white/10"
+                                    ? "bg-white text-[#0F2942] font-semibold shadow-sm"
+                                    : "text-slate-200 hover:bg-white/10"
                                     }`}
                             >
                                 <LuShieldCheck size={16} />

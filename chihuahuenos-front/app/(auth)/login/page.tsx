@@ -5,6 +5,7 @@ import { Button, Card, CardBody, CardHeader, Input, Spinner } from "@nextui-org/
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { LuEye, LuEyeOff } from "react-icons/lu";
 
 export default function LoginPage() {
     const [submitting, setSubmitting] = useState(false);
@@ -12,6 +13,7 @@ export default function LoginPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const justRegistered = searchParams.get("registered") === "true";
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -53,8 +55,8 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="flex justify-center items-center min-h-[75vh]">
-            <Card className="w-full max-w-md shadow-xl border border-slate-200">
+        <div className="flex justify-center items-center min-h-[75vh] w-full">
+            <Card className="w-full max-w-md mx-auto shadow-xl border border-slate-200 overflow-hidden">
                 <CardHeader className="bg-gradient-to-r from-[#0F2942] to-[#163A5F] text-white px-6 py-5 flex flex-col items-start gap-1">
                     <h1 className="text-2xl font-extrabold text-white">Iniciar Sesión</h1>
                     <p className="text-xs text-slate-300">Ingresa a tu cuenta de Chihuahueños S.A. de C.V.</p>
@@ -83,12 +85,22 @@ export default function LoginPage() {
                             variant="bordered"
                         />
                         <Input
-                            label="Contraseña"
                             name="userPassword"
-                            type="password"
+                            type={showPassword ? "text" : "password"}
+                            label="Contraseña"
                             placeholder="••••••••"
-                            isRequired
                             variant="bordered"
+                            isRequired
+                            endContent={
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="text-slate-400 hover:text-[#0F2942] focus:outline-none"
+                                    aria-label="Mostrar u ocultar contraseña"
+                                >
+                                    {showPassword ? <LuEyeOff size={18} /> : <LuEye size={18} />}
+                                </button>
+                            }
                         />
 
                         <Button

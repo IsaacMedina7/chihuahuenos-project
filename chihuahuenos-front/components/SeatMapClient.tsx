@@ -24,6 +24,8 @@ export default function SeatMapClient({ initialTrip }: Props) {
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
     const router = useRouter();
 
+    const isAdmin = Boolean(user?.userRoles?.includes("Admin"));
+
     useEffect(() => {
         const currentUser = getClientUser();
         setUser(currentUser);
@@ -59,7 +61,7 @@ export default function SeatMapClient({ initialTrip }: Props) {
                 setTrip(updated);
             }
         } catch {
-            // Silencioso en refresco auxiliar
+            // Silencioso en recarga
         }
     };
 
@@ -214,7 +216,7 @@ export default function SeatMapClient({ initialTrip }: Props) {
                 return;
             }
 
-            router.push("/my-tickets?purchased=true");
+            router.push(isAdmin ? "/admin" : "/my-tickets?purchased=true");
             router.refresh();
         } catch {
             setFeedback({ type: "error", text: "Error de red al procesar la compra." });
@@ -237,7 +239,6 @@ export default function SeatMapClient({ initialTrip }: Props) {
 
     return (
         <div className="space-y-6">
-            {/* Encabezado de la corrida */}
             <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                 <div>
                     <Link
@@ -299,7 +300,6 @@ export default function SeatMapClient({ initialTrip }: Props) {
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Columna Izquierda: Diagrama del Autobús (32 asientos) */}
                 <Card className="lg:col-span-7 border border-slate-200 shadow-sm">
                     <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-3 border-b border-slate-100">
                         <div className="flex items-center gap-2">
@@ -329,7 +329,6 @@ export default function SeatMapClient({ initialTrip }: Props) {
 
                     <CardBody className="p-6">
                         <div className="max-w-sm mx-auto bg-slate-100 rounded-t-[2.5rem] rounded-b-2xl border-2 border-slate-300 p-5 shadow-inner">
-                            {/* Cabina del operador */}
                             <div className="flex items-center justify-between pb-4 mb-4 border-b-2 border-dashed border-slate-300">
                                 <div className="flex items-center gap-2 bg-slate-200 px-3 py-1.5 rounded-lg text-slate-700 text-xs font-semibold">
                                     <GiSteeringWheel size={18} className="text-[#0F2942]" />
@@ -340,7 +339,6 @@ export default function SeatMapClient({ initialTrip }: Props) {
                                 </span>
                             </div>
 
-                            {/* Filas de asientos */}
                             <div className="space-y-2.5">
                                 {seatRows.map((row, rowIdx) => {
                                     const leftPair = row.slice(0, 2);
@@ -415,7 +413,6 @@ export default function SeatMapClient({ initialTrip }: Props) {
                     </CardBody>
                 </Card>
 
-                {/* Columna Derecha: Resumen, Temporizador y Pase de Compra */}
                 <Card className="lg:col-span-5 border border-slate-200 shadow-sm sticky top-24">
                     <CardHeader className="bg-[#0F2942] text-white px-6 py-4 flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -436,6 +433,12 @@ export default function SeatMapClient({ initialTrip }: Props) {
                     </CardHeader>
 
                     <CardBody className="p-6 space-y-5">
+                        {isAdmin && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 leading-relaxed">
+                                <strong>Modo Operador (Taquilla):</strong> Estás operando con perfil de administrador. Los boletos que emitas aquí quedarán registrados bajo tu cuenta operativa.
+                            </div>
+                        )}
+
                         {myReservedTickets.length === 0 ? (
                             <div className="py-8 text-center space-y-2">
                                 <p className="text-sm font-semibold text-slate-700">Aún no has seleccionado asientos</p>
